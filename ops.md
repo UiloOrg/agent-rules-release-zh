@@ -1,6 +1,6 @@
 ---
 name: release-ops
-description: "在改部署、CI、监控、备份或流量预算时使用。"
+description: "在改部署、CI、监控、备份、流量预算、容器、nginx/反向代理或排查 502 时使用。"
 ---
 
 # 运维与发布
@@ -122,6 +122,18 @@ description: "在改部署、CI、监控、备份或流量预算时使用。"
 - lockfile 必须提交；依赖升级走 PR；依赖漏洞审计进 CI。
 - 生成标准格式 SBOM；构建可复现（固定 seed、内容寻址 IV）。
 - 制品与清单签名后才可发布；发布后锁定。
+
+## 容器与反向代理
+
+- nginx 动态解析上游域名时必须在 `location`/`server` 级别配置 `resolver`（如 `resolver 127.0.0.11 valid=10s ipv6=off;`），并把上游地址放入变量后再 `proxy_pass`；否则容器重启换 IP 后仍打到旧地址导致 502。
+- 变量式 `proxy_pass` 的 URI 语义：`proxy_pass $upstream;` 不自动改写路径，`proxy_pass $upstream/;` 的尾斜杠只做前缀替换；需要保留原始路径时用 `proxy_pass $upstream$request_uri;` 或明确 rewrite，修改后必须真实请求验证。
+- 502 排查先对比 nginx 缓存的上游 IP 与当前容器实际 IP，再检查端口/协议/健康检查与 resolver 配置，不能只重启 nginx。
+- 容器、镜像、buildx builder 与网络只使用项目命名，清理只针对本项目资源，禁止按端口或通用名称误杀其他容器/服务。
+
+## 大文件上传
+
+- 大文件上传不得只依赖 `/tmp`（会被清理且可能空间不足），使用数据盘目录；服务端请求超时单独调大但必须有上限，代理/网关、应用与客户端超时保持一致。
+- 上传链路必须有大小上限、断点/续传或明确的失败恢复路径；上传完成后校验文件完整性与可用性。
 
 ## 验收
 
